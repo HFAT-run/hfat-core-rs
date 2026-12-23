@@ -1,0 +1,196 @@
+name: ci
+
+# No job here calls an exchange and no job holds a key.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # New advisories appear without a change to the code, so the audit also runs weekly.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt --no-self-update && rustup default stable
+      - run: cargo fmt --check
+
+  # One job per feature set, because a build with every feature on has passed while a smaller set
+  # failed (an intra-doc link between items behind different features). The crate lists every
+  # feature set that is built on its own. A feature that is built in no set is a feature nobody
+  # checks. The rustdoc is built in every set, and docs.rs builds the set with every feature.
+  feature-sets:
+    name: ${{ matrix.features || 'default' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { features: "--all-features" }
+          - { features: "" }
+          - { features: "--no-default-features --features rsa" }
+          - { features: "--no-default-features --features ed25519" }
+          - { features: "--no-default-features --features hmac" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy --no-self-update && rustup default stable
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: nextest
+      - run: cargo check ${{ matrix.features }}
+      - run: cargo clippy ${{ matrix.features }} --all-targets -- -D warnings
+      - run: cargo nextest run ${{ matrix.features }}
+      - name: Build the documentation of the feature set
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps ${{ matrix.features }}
+      - name: Build the documentation of the feature set with private items
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps ${{ matrix.features }} --document-private-items
+
+  # Any crate of a program can switch on the feature `arbitrary_precision` of serde_json for all the
+  # others, and serde_json then hands a number that is not a 64-bit integer to `lenient` in another
+  # form. No feature of this crate switches it on, so no job above builds that form. This job runs
+  # the tests of `lenient` and of `unknown_code_enum!` with it on.
+  lenient-arbitrary-precision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: nextest
+      - run: cargo nextest run --features serde_json/arbitrary_precision --test lenient_decimal --test lenient_exact_amount --test lenient_whole_number --test unknown_code_enum
+
+  documentation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      # nextest runs no doctests, so they have a step of their own.
+      - run: cargo test --doc --all-features
+      - run: cargo test --doc
+
+  # The oldest compiler that the crate promises to build with: the `rust-version` of the manifest.
+  # The lock is made by the stable toolchain, whose resolver prefers versions that this
+  # `rust-version` accepts, and only the build runs on the old toolchain.
+  minimum-supported-rust-version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - name: Read the rust-version of the manifest
+        id: msrv
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].rust_version] | unique | if length == 1 and .[0] != null then .[0] else error("the crate must declare one rust-version") end')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install that toolchain
+        run: rustup toolchain install "${{ steps.msrv.outputs.version }}" --profile minimal --no-self-update
+      - run: cargo generate-lockfile
+      # Every target is built, the tests and examples included, and the tests and doctests run on the
+      # old compiler too, because a test that needs a newer one would not build for a contributor on it.
+      - run: cargo +${{ steps.msrv.outputs.version }} check --all-features --all-targets --locked
+      - run: cargo +${{ steps.msrv.outputs.version }} test --all-features --locked
+
+  # The licences of the dependencies, the sources they come from, and the two packages that bind to
+  # OpenSSL. The rules are in deny.toml.
+  licenses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-deny
+      - run: cargo deny check licenses bans sources
+
+  # Known vulnerabilities in the dependencies. A library tracks no lock file, so the lock is made
+  # here, from the newest versions that the manifests allow, as a user of the crate would get them.
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-audit
+      - run: cargo generate-lockfile
+      - run: cargo audit
+
+  # `cargo-semver-checks` compares the public API with the newest release on crates.io, so it has
+  # nothing to compare with until the crate is published. The job "published" asks the index of
+  # crates.io for the crate, and the check runs from the first release on, without a change to this
+  # file. Until then the check shows as skipped, not as passed.
+  published:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      hfat_core: ${{ steps.index.outputs.hfat_core }}
+    steps:
+      - id: index
+        run: |
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' https://index.crates.io/hf/at/hfat-core)"
+          case "$status" in
+            200) echo "hfat_core=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "hfat_core=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::the index of crates.io answered ${status} for hf/at/hfat-core"; exit 1 ;;
+          esac
+
+  semver-hfat-core:
+    needs: published
+    if: needs.published.outputs.hfat_core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-semver-checks
+      - run: cargo semver-checks check-release --package hfat-core --all-features
