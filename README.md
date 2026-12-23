@@ -1,5 +1,7 @@
 # hfat-core
 
+[![CI status](https://github.com/HFAT-run/hfat-core-rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/HFAT-run/hfat-core-rs/actions/workflows/ci.yml) [![crates.io version](https://img.shields.io/crates/v/hfat-core)](https://crates.io/crates/hfat-core) [![docs.rs documentation](https://img.shields.io/docsrs/hfat-core)](https://docs.rs/hfat-core) [![dependency status](https://deps.rs/repo/github/HFAT-run/hfat-core-rs/status.svg)](https://deps.rs/repo/github/HFAT-run/hfat-core-rs) [![minimum Rust version 1.88](https://img.shields.io/badge/rustc-1.88%2B-blue)](https://github.com/HFAT-run/hfat-core-rs#minimum-supported-rust-version) [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success)](https://github.com/rust-secure-code/safety-dance/) [![licence MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/HFAT-run/hfat-core-rs#licence)
+
 Building blocks for Rust clients of crypto exchange REST APIs: a transport trait that signs every attempt again, errors that say whether a request may have executed, a clock synced to the exchange, and HMAC, RSA and Ed25519 signing.
 
 `hfat-core` is unofficial: it is not made, endorsed or approved by any exchange. It is the venue-neutral base that a venue client is written on, for example [`hfat-gate`](https://github.com/HFAT-run/hfat-gate-rs). Every venue client has the same shape, so code that handles one handles all of them.

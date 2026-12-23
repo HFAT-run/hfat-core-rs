@@ -12,6 +12,8 @@
 //! [`option_decimal_from_str_or_number`] reads it as `None`. For a whole number,
 //! [`option_whole_number_from_str_or_number_or_empty`] does, and for an optional value of
 //! [`unknown_token_enum!`](crate::unknown_token_enum), [`option_token_from_str_or_empty`] does.
+//! For a boolean, [`option_bool_or_empty`] does, and for a boolean that the venue writes as
+//! text, [`option_bool_from_str_or_bool_or_empty`].
 //!
 //! Every helper also reads a number in the form that `serde_json` uses when its
 //! `arbitrary_precision` feature is on. Any crate of a program can switch that feature on, so
@@ -35,6 +37,7 @@
 //! an `Option<String>` read with [`option_text_from_str_or_number`]. It keeps the digits of an
 //! integer or the text of a string, and states no type for the value.
 
+mod boolean;
 mod decimal;
 mod decimal_text;
 mod exact_amount;
@@ -43,6 +46,7 @@ mod text;
 mod token;
 mod whole_number;
 
+pub use boolean::{option_bool_from_str_or_bool_or_empty, option_bool_or_empty};
 pub use decimal::{decimal_from_str_or_number, option_decimal_from_str_or_number};
 pub use exact_amount::{
     ExactAmount, exact_amount_from_str_or_number, option_exact_amount_from_str_or_number,

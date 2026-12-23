@@ -2,7 +2,7 @@
 
 All notable changes to `hfat-core` are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the major version is 0, a minor release can change the public API.
 
-## [0.1.0] - 2026-12-24
+## [0.1.0] - 2026-12-23
 
 The first release: the venue-neutral base that an exchange client is written on, for example `hfat-gate`.
 
@@ -32,6 +32,8 @@ The first release: the venue-neutral base that an exchange client is written on,
 - A variant of `unknown_token_enum!` can name other spellings of its token after `|`, for a venue that writes one value in more than one way (`CancelMaker = "CANCEL_MAKER" | "cancel_maker"`). The enum reads every spelling as the variant and writes the first.
 - `Quantity` and `Price`, two types that wrap a `Decimal`, for the amounts of an order request. A request that takes both in these types does not compile when a call passes the one for the other. A `Decimal` is not accepted, and there is no `From<Decimal>`, because `.into()` would take a swapped variable without a word. `get` returns the `Decimal`, and a request writes the value with the scale it was built with. The venue crate that takes them says what their unit is. `Quantity::new` returns the error `NegativeQuantity`, which carries the value, for a value with a minus sign, `-0` included, because the side of an order gives its direction and a venue that writes the side as the sign of the amount would reverse the order. Zero is accepted.
 - Re-exports of the `http` and `bytes` crates, so a program that writes a `Transport` needs no dependency on them.
+- `lenient::option_bool_or_empty`, the reader of an optional boolean for a venue that writes `""` where a field has no value. `null`, `""` and, with `#[serde(default)]`, an absent key give `None`. Any other string is an error.
+- `lenient::option_bool_from_str_or_bool_or_empty`, the reader of an optional boolean that a venue writes as the text `true` or `false`, or as a JSON boolean. `null`, `""` and, with `#[serde(default)]`, an absent key give `None`. Any other string is an error.
 
 ### Security
 
