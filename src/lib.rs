@@ -18,6 +18,8 @@ mod transport;
 mod unknown_code;
 mod unknown_token;
 mod with_raw;
+#[cfg(feature = "ws")]
+pub mod ws;
 
 pub use amounts::{NegativeQuantity, Price, Quantity};
 pub use bytes;

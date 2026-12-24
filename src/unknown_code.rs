@@ -190,7 +190,51 @@ macro_rules! unknown_code_enum {
                 deserializer.deserialize_i64(CodeVisitor)
             }
         }
+
+        $crate::__code_field_value!($name);
     };
+}
+
+/// Not part of the public interface. [`unknown_code_enum!`] implements `ws::FieldValue` with it.
+/// The macro runs in the crate that declares the enum, whose features do not say whether this
+/// crate has `ws`.
+#[cfg(feature = "ws")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __code_field_value {
+    ($name:ident) => {
+        impl $crate::ws::FieldValue for $name {
+            fn from_scalar(
+                scalar: $crate::ws::Scalar<'_>,
+            ) -> ::std::result::Result<::std::option::Option<Self>, $crate::ws::NotReadable> {
+                match scalar {
+                    $crate::ws::Scalar::Text("") => {
+                        ::std::result::Result::Ok(::std::option::Option::None)
+                    }
+                    $crate::ws::Scalar::Signed(code) => {
+                        ::std::result::Result::Ok(::std::option::Option::Some(Self::from(code)))
+                    }
+                    $crate::ws::Scalar::Unsigned(code) => match i64::try_from(code) {
+                        ::std::result::Result::Ok(code) => {
+                            ::std::result::Result::Ok(::std::option::Option::Some(Self::from(code)))
+                        }
+                        ::std::result::Result::Err(_) => {
+                            ::std::result::Result::Err($crate::ws::NotReadable)
+                        }
+                    },
+                    _ => ::std::result::Result::Err($crate::ws::NotReadable),
+                }
+            }
+        }
+    };
+}
+
+/// Not part of the public interface. Without the feature `ws` there is no trait to implement.
+#[cfg(not(feature = "ws"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __code_field_value {
+    ($name:ident) => {};
 }
 
 /// Not part of the public interface. [`unknown_code_enum!`] turns the optional name of a line

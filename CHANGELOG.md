@@ -2,6 +2,15 @@
 
 All notable changes to `hfat-core` are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the major version is 0, a minor release can change the public API.
 
+## [0.2.0] - 2026-12-24
+
+### Added
+
+- The feature `ws`, not a default, and the module `ws`, which a WebSocket venue client is written on: the traits `Protocol`, `Login`, `Vocabulary`, `Connector`, `Socket` and `FieldValue`, the types `Connection`, `Message`, `Event`, `Undecodable`, `Field`, `UnreadableField`, `Scalar`, `Batch`, `UndecodableElement`, `ContinuityCheck`, `Continuity`, `SequenceLink`, `SequenceId` and `Close`, and the errors `Error`, `MessageError` and `NotReadable`. `Connection` does not reconnect, subscribe again, send a ping of its own or keep an order book.
+- The features `ws-tungstenite` and `ws-tungstenite-no-provider`: `ws::TungsteniteConnector` and `ws::TungsteniteSocket` on `tokio-tungstenite` with `rustls`, with and without the `aws-lc-rs` provider.
+- The feature `strict-fields`, with which a value that a `ws::Field` cannot read fails its message.
+- With `ws`, an enum of `unknown_token_enum!` or `unknown_code_enum!`, also one that your crate declares, implements `ws::FieldValue`, so it can be the value of a `ws::Field`.
+
 ## [0.1.0] - 2026-12-23
 
 The first release: the venue-neutral base that an exchange client is written on, for example `hfat-gate`.

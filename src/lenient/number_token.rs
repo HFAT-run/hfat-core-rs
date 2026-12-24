@@ -9,7 +9,7 @@ use std::fmt;
 
 use serde::de::{self, DeserializeSeed, Deserializer, Expected, MapAccess, Unexpected, Visitor};
 
-const ARBITRARY_PRECISION_NUMBER_KEY: &str = "$serde_json::private::Number";
+pub(crate) const ARBITRARY_PRECISION_NUMBER_KEY: &str = "$serde_json::private::Number";
 
 /// Reads the number that `serde_json` passes as a map under `arbitrary_precision`, with `literal`
 /// reading its text.

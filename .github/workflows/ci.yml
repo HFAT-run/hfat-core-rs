@@ -50,6 +50,8 @@ jobs:
           - { features: "--no-default-features --features rsa" }
           - { features: "--no-default-features --features ed25519" }
           - { features: "--no-default-features --features hmac" }
+          - { features: "--no-default-features --features ws" }
+          - { features: "--no-default-features --features ws-tungstenite" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

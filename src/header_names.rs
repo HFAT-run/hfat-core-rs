@@ -1,5 +1,5 @@
-//! The form in which `Debug` prints response headers, for [`Response`](crate::Response) and
-//! [`Error::Http`](crate::Error::Http).
+//! The form in which `Debug` prints response headers, for [`Response`](crate::Response),
+//! [`Error::Http`](crate::Error::Http) and the refused handshake of a WebSocket.
 
 use std::fmt;
 

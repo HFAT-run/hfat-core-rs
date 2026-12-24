@@ -41,7 +41,7 @@ mod boolean;
 mod decimal;
 mod decimal_text;
 mod exact_amount;
-mod number_token;
+pub(crate) mod number_token;
 mod text;
 mod token;
 mod whole_number;

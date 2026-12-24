@@ -4,7 +4,7 @@
 
 Building blocks for Rust clients of crypto exchange REST APIs: a transport trait that signs every attempt again, errors that say whether a request may have executed, a clock synced to the exchange, and HMAC, RSA and Ed25519 signing.
 
-`hfat-core` is unofficial: it is not made, endorsed or approved by any exchange. It is the venue-neutral base that a venue client is written on, for example [`hfat-gate`](https://github.com/HFAT-run/hfat-gate-rs). Every venue client has the same shape, so code that handles one handles all of them.
+`hfat-core` is unofficial: it is not made, endorsed or approved by any exchange. It is the venue-neutral base that a venue client is written on, for example [`hfat-gate`](https://github.com/HFAT-run/hfat-gate-rs). Every venue client has the same shape, so code that handles one handles all of them. Behind the feature `ws` it also holds what a WebSocket client is written on: the protocol and event types, the order book continuity check and a thin connection.
 
 ## Why this crate
 
@@ -20,13 +20,14 @@ Building blocks for Rust clients of crypto exchange REST APIs: a transport trait
 Choose it when:
 
 - you write a Rust client for the REST API of an exchange, and want the signing, the clock, the errors and the reading of amounts done.
+- you write one for its WebSocket, and want the connection, the events and the order book check done.
 - you use a client of this family and write a `Transport` of your own, for retries, rate limiting or another HTTP client.
 
 Choose something else when:
 
 - you only want to call an exchange. Depend on the venue crate, for example `hfat-gate`, which re-exports this crate.
 - you want one ready API for many exchanges. `ccxt` is the better choice there.
-- you need WebSocket streams. This crate has none.
+- you want a finished order book or a connection that reconnects by itself. This crate has neither.
 
 ## Install
 
@@ -128,11 +129,30 @@ fn credentials(api_key: String, secret: String) -> Credentials {
 
 The boundary types are those of the `http` and `bytes` crates, which `hfat-core` re-exports, so a program that writes a `Transport` needs no dependency on them.
 
+## WebSocket
+
+The module `ws`, behind the feature `ws`, holds what every venue shares. No type of a WebSocket library is in a public signature. The feature `ws` alone gives the types and no socket. This line adds them with the default connector:
+
+```sh
+cargo add hfat-core --features ws-tungstenite
+```
+
+- `ws::Protocol` builds the handshake and the requests of one venue and reads its messages into a `ws::Event`. A venue crate implements it, and `ws::Login` when the venue has a login for the connection.
+- `ws::Connection` sends the messages of a `Protocol` through a `ws::Socket`, which a `ws::Connector` opens. It does not reconnect, subscribe again, send a ping of its own or keep a book. A failure is a `ws::Error`, which is not `Error`.
+- `ws::ContinuityCheck` says whether a change of an order book follows the last one. It holds no book.
+- `ws::Field` and `ws::Batch` keep one value or one list element that cannot be read from failing its message.
+- `ws::TungsteniteConnector`, behind the feature `ws-tungstenite`, is the default connector, on `tokio-tungstenite` and `rustls`. It has no timeout, uses no proxy and offers no compression. The library writes every message through the `log` crate at the level `trace`, a login included, so a program that collects that level leaves out the target `tungstenite`.
+
+The README of [`hfat-gate`](https://github.com/HFAT-run/hfat-gate-rs) shows a program that uses them.
+
 ## Features
 
 - `reqwest` (default): `ReqwestTransport`, with the `aws-lc-rs` TLS provider.
 - `reqwest-no-provider`: `ReqwestTransport` without a TLS provider. The program installs one.
 - `hmac`, `rsa`, `ed25519`: `Credentials` and `Signature` for that key type, and `Passphrase`. The feature `hmac` builds the constructor for an HMAC with SHA-256 and the one for an HMAC with SHA-512, and `sha512_hex`, the hash of a request body that some venues sign. None of them is a default.
+- `ws`: the module `ws`. It adds no dependency.
+- `ws-tungstenite`: `ws` with `TungsteniteConnector` and the `aws-lc-rs` TLS provider. `ws-tungstenite-no-provider` is the same without a provider, for a program that installs one.
+- `strict-fields`: a value that a `ws::Field` cannot read fails its message. It is for a check that looks for changes of an exchange, and a program that reads live data leaves it off.
 
 The feature `rsa` links `aws-lc-rs` as a library and installs no TLS provider, so it does not change which TLS provider `ReqwestTransport` has.
 
@@ -251,7 +271,7 @@ An RSA or an Ed25519 private key differs from an HMAC secret in three ways:
 
 What is protected, and what is not:
 
-- **The API key and the HMAC secret** are `secrecy` types. Neither `Debug`, nor a log line, nor an error text can print them, and `secrecy` zeroes their memory when they are dropped.
+- **The API key and the HMAC secret** are `secrecy` types. Neither `Debug`, nor an error text, nor a log line of these crates can print them, and `secrecy` zeroes their memory when they are dropped.
 - **The stack.** The signing libraries leave copies of a key on the stack. `Credentials::sign` runs the code that touches the key in functions that are never inlined, and then overwrites part of the stack below them. This works as far as the compiler allows, and nothing guarantees it.
 - **The HTTP stack copies the API key.** Every request carries it in a header, and it passes through the transport and the HTTP and TLS libraries. This crate cannot clear their buffers.
 - **A key read from an environment variable** stays in the environment of the process until it ends, and on Linux in `/proc/<pid>/environ`. Removing the variable does not erase it. Read the key from a file instead.
@@ -271,10 +291,11 @@ Do:
 - **Read `Error::outcome()` before you send a request again.** After `Unknown` or `SucceededUnreadable` the request can have taken effect, so read the state back first.
 - **Read an amount of an answer with the readers of `lenient`.** They take an amount that the venue writes as text or as a number.
 - **Enable `hmac`, `rsa` or `ed25519` before you use `Credentials`.** None of them is a default.
+- **Call `ws::Connection::next` all the time,** and treat every order book as lost after a new connection.
 
 Do not:
 
-- **Do not expect a retry, a rate limiter or a host switch.** `ReqwestTransport` sends each request once.
+- **Do not expect a retry, a rate limiter or a host switch.** `ReqwestTransport` sends each request once, and `ws::Connection` never connects again.
 - **Do not put an API key or a secret in source code, in an environment variable or in a log.**
 
 ## Minimum supported Rust version

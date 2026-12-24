@@ -131,5 +131,39 @@ macro_rules! unknown_token_enum {
                 deserializer.deserialize_str(TokenVisitor)
             }
         }
+
+        $crate::__token_field_value!($name);
     };
+}
+
+/// Not part of the public interface. [`unknown_token_enum!`] implements `ws::FieldValue` with it.
+/// The macro runs in the crate that declares the enum, whose features do not say whether this
+/// crate has `ws`.
+#[cfg(feature = "ws")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __token_field_value {
+    ($name:ident) => {
+        impl $crate::ws::FieldValue for $name {
+            fn from_scalar(
+                scalar: $crate::ws::Scalar<'_>,
+            ) -> ::std::result::Result<::std::option::Option<Self>, $crate::ws::NotReadable> {
+                let $crate::ws::Scalar::Text(token) = scalar else {
+                    return ::std::result::Result::Err($crate::ws::NotReadable);
+                };
+                ::std::result::Result::Ok(match Self::from(token) {
+                    Self::Unknown(token) if token.is_empty() => ::std::option::Option::None,
+                    value => ::std::option::Option::Some(value),
+                })
+            }
+        }
+    };
+}
+
+/// Not part of the public interface. Without the feature `ws` there is no trait to implement.
+#[cfg(not(feature = "ws"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __token_field_value {
+    ($name:ident) => {};
 }
